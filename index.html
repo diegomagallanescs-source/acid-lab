@@ -1,0 +1,685 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ACID, explained with a booking app</title>
+<meta name="description" content="Learn ACID, concurrency control, idempotency and API design with one small booking app, then test yourself.">
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #f6f8fc; --sheet: #ffffff; --rule: #d6ddec; --ink: #17203a; --soft: #525d7a;
+  --blue: #2546b5; --blue-wash: #e8edfb;
+  --ok: #17693f; --ok-wash: #e3f4ea; --bad: #b3301b; --bad-wash: #fcebe7;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #10141f; --sheet: #181e2d; --rule: #303a52; --ink: #e8ecf7; --soft: #a5b0cb;
+    --blue: #9db3ff; --blue-wash: #232d4a;
+    --ok: #7fd6a4; --ok-wash: #17332a; --bad: #ff9d8a; --bad-wash: #3b211f;
+  }
+}
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--page); color: var(--ink); font: 1.0625rem/1.6 "Avenir Next", "Segoe UI", system-ui, sans-serif; }
+a { color: var(--blue); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+h1, h2, h3 { line-height: 1.2; text-wrap: balance; }
+[tabindex="-1"]:focus { outline: none; }
+
+.layout { max-width: 1060px; margin: 0 auto; padding: 1.5rem; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 2.5rem; align-items: start; }
+
+/* Topic list */
+nav { position: sticky; top: 1.5rem; }
+nav .home { display: block; font-weight: 700; text-decoration: none; color: var(--ink); margin-bottom: 1rem; line-height: 1.3; }
+nav ul { list-style: none; padding: 0; display: grid; gap: 2px; }
+nav li a { display: grid; grid-template-columns: 2rem 1fr auto; gap: .5rem; align-items: center; padding: .45rem .6rem; border-radius: 8px; text-decoration: none; color: var(--ink); font-size: .97rem; line-height: 1.3; }
+nav li a:hover { background: var(--blue-wash); }
+nav li a[aria-current] { background: var(--blue-wash); font-weight: 600; }
+nav .mark { font: 700 1rem var(--mono); color: var(--blue); text-align: center; white-space: nowrap; }
+nav .best { font-size: .82rem; color: var(--soft); font-variant-numeric: tabular-nums; }
+
+/* Topic header */
+.head { display: grid; grid-template-columns: auto 1fr; gap: 1.25rem; align-items: center; margin-bottom: 1.25rem; }
+.tile { width: 5.5rem; height: 5.5rem; display: grid; place-items: center; border-radius: 14px; background: var(--blue); color: var(--sheet); font: 700 3.2rem/1 var(--mono); }
+.tile.small { font-size: 2.5rem; }
+.head h1 { font-size: 2rem; }
+.head p { font-size: 1.15rem; color: var(--soft); margin-top: .25rem; }
+.modes { display: inline-flex; border: 1px solid var(--rule); background: var(--sheet); border-radius: 10px; padding: 4px; margin-bottom: 1.5rem; }
+.modes a { padding: .4rem 1.1rem; border-radius: 7px; text-decoration: none; color: var(--ink); font-weight: 600; }
+.modes a[aria-current] { background: var(--blue); color: var(--sheet); }
+
+main p { max-width: 65ch; }
+main > div > * + * { margin-top: 1rem; }
+.sheet { background: var(--sheet); border: 1px solid var(--rule); border-radius: 14px; padding: 1.35rem 1.5rem; }
+main > div > .sheet { margin-top: 1.5rem; }
+.sheet > * + * { margin-top: .85rem; }
+.sheet h2 { font-size: 1.25rem; }
+.intro h1 { font-size: 2.3rem; margin-bottom: .75rem; }
+
+/* Demo */
+.choices { display: flex; flex-wrap: wrap; gap: .5rem; }
+.choices button { border: 1.5px solid var(--rule); background: var(--sheet); border-radius: 8px; padding: .45rem .9rem; font-weight: 600; }
+.choices button:hover { border-color: var(--blue); }
+.choices button[aria-pressed="true"] { background: var(--blue); border-color: var(--blue); color: var(--sheet); }
+.steps { list-style: none; padding: 0; border-top: 1px solid var(--rule); }
+.steps li { display: grid; grid-template-columns: 6rem 1.4rem 1fr; gap: .5rem; padding: .5rem 0; border-bottom: 1px solid var(--rule); }
+.steps .who { font-weight: 600; }
+.steps .ok { color: var(--ok); font-weight: 700; }
+.steps .bad { color: var(--bad); font-weight: 700; }
+.steps .info { color: var(--soft); }
+.result { padding: .75rem 1rem; border-radius: 8px; font-weight: 500; }
+.result.good { background: var(--ok-wash); color: var(--ok); }
+.result.poor { background: var(--bad-wash); color: var(--bad); }
+@media (prefers-reduced-motion: no-preference) {
+  #demo .steps li, #demo .result { animation: show .3s ease both; animation-delay: calc(var(--i) * 420ms); }
+  @keyframes show { from { opacity: 0; transform: translateY(6px); } }
+}
+
+pre { background: var(--page); border: 1px solid var(--rule); border-radius: 10px; padding: 1rem; overflow-x: auto; font: .9rem/1.6 var(--mono); }
+code { font: .92em var(--mono); overflow-wrap: anywhere; }
+.parts { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1rem; }
+.parts dt { font: 600 .9rem/1.7 var(--mono); color: var(--blue); }
+.careful { border: 1.5px dashed var(--bad); border-radius: 14px; padding: 1.1rem 1.5rem; }
+.careful h2 { font-size: 1.05rem; color: var(--bad); margin-bottom: .3rem; }
+
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; vertical-align: top; padding: .55rem .9rem .55rem 0; border-bottom: 1px solid var(--rule); }
+thead th { font-size: .88rem; color: var(--soft); }
+tbody th { font-weight: 600; }
+tr:last-child > * { border-bottom: 0; }
+
+.walk { list-style: none; padding: 0; counter-reset: n; }
+.walk li { counter-increment: n; display: grid; grid-template-columns: 2.2rem 1fr; gap: .25rem .75rem; padding: .7rem 0; border-top: 1px solid var(--rule); }
+.walk li:first-child { border-top: 0; }
+.walk li::before { content: counter(n); font: 700 1.1rem/1.5 var(--mono); color: var(--blue); }
+.walk em { font-style: normal; font-size: .85rem; font-weight: 600; color: var(--blue); background: var(--blue-wash); padding: .05rem .55rem; border-radius: 6px; margin-left: .35rem; white-space: nowrap; }
+.lists { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-top: 1.5rem; }
+.lists ul { padding-left: 1.1rem; display: grid; gap: .45rem; }
+
+/* Test */
+.count { color: var(--soft); font-size: .95rem; font-variant-numeric: tabular-nums; }
+.question { font-size: 1.3rem; }
+.answers { display: grid; gap: .6rem; }
+.answers button { text-align: left; border: 1.5px solid var(--rule); background: var(--sheet); border-radius: 10px; padding: .75rem 1rem; }
+.answers button:not(:disabled):hover { border-color: var(--blue); background: var(--blue-wash); }
+.answers button:disabled { cursor: default; color: var(--soft); }
+.answers .right { border-color: var(--ok); background: var(--ok-wash); color: var(--ok) !important; font-weight: 600; }
+.answers .wrong { border-color: var(--bad); background: var(--bad-wash); color: var(--bad) !important; font-weight: 600; }
+.go { display: inline-block; border: 0; background: var(--blue); color: var(--sheet); font-weight: 600; border-radius: 9px; padding: .65rem 1.3rem; text-decoration: none; }
+.go.quiet { background: none; color: var(--blue); box-shadow: inset 0 0 0 1.5px var(--rule); }
+.row { display: flex; flex-wrap: wrap; gap: .6rem; }
+.score { font: 700 3rem/1 var(--mono); }
+.missed { padding-left: 1.1rem; display: grid; gap: .8rem; }
+
+@media (max-width: 800px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; padding: 1rem; }
+  nav { position: static; }
+  nav .home { margin-bottom: .6rem; }
+  nav ul { display: flex; overflow-x: auto; padding-bottom: .4rem; }
+  nav li a { grid-template-columns: auto auto; white-space: nowrap; background: var(--sheet); border: 1px solid var(--rule); }
+  nav .best { display: none; }
+  .head { gap: 1rem; }
+  .tile { width: 4rem; height: 4rem; font-size: 2.3rem; }
+  .tile.small { font-size: 1.7rem; }
+  .head h1 { font-size: 1.6rem; }
+  .head p { font-size: 1.05rem; }
+  .intro h1 { font-size: 1.8rem; }
+  .sheet { padding: 1.1rem; }
+  .steps li { grid-template-columns: 4.9rem 1.1rem 1fr; }
+  .lists { grid-template-columns: 1fr; }
+  .parts { grid-template-columns: 1fr; gap: 0; }
+  .parts dd { margin-bottom: .5rem; }
+}
+</style>
+</head>
+<body>
+<div class="layout">
+  <nav aria-label="Topics"></nav>
+  <main></main>
+</div>
+
+<script>
+// All the lessons and test questions. To add a question, copy one and change it:
+// the first answer is always the right one here; the page shuffles them.
+
+const TOPICS = [
+  {
+    id: 'atomicity', mark: 'A', name: 'Atomicity',
+    promise: 'All of it happens, or none of it does.',
+    lesson: [
+      'Booking a visit writes more than one row: one for the appointment, and one for each treatment. If the server crashes between them, you could be left with a visit that has no treatment.',
+      'A transaction groups those writes. COMMIT makes all of them real at once. ROLLBACK, or a crash before COMMIT, throws all of them away.',
+    ],
+    demo: {
+      title: 'Crash the server halfway through a booking',
+      options: [
+        { label: 'No transaction', steps: [
+          ['Server', 'Saves the appointment: Maria, 2 PM', 'ok'],
+          ['Server', 'Crashes', 'bad'],
+          ['Server', 'Never saves the treatment', 'bad'],
+        ], good: false, result: 'The calendar shows Maria at 2 PM with no treatment. Someone has to notice and clean it up.' },
+        { label: 'One transaction', steps: [
+          ['Server', 'BEGIN', 'info'],
+          ['Server', 'Saves the appointment. Nobody else can see it yet', 'info'],
+          ['Server', 'Crashes before COMMIT', 'bad'],
+          ['Database', 'Restarts and discards the unfinished work', 'ok'],
+        ], good: true, result: 'Nothing was saved, so nothing is broken. Maria can simply try again.' },
+      ],
+    },
+    app: 'The appointment and its treatments are added together and saved with one call. The database library wraps that call in a transaction.',
+    code: `db.Appointments.Add(appointment);   // its treatments are attached to it
+await db.SaveChangesAsync();        // one transaction: every row, or none`,
+    careful: 'A transaction covers one save, not one button click. After a booking we link the client and send a text as separate steps, on purpose. A failed text shouldn’t cancel a visit, and a text that was sent can’t be rolled back.',
+    questions: [
+      { q: 'One appointment and three treatments are saved in a single transaction. The server crashes after the second treatment. What’s in the database?',
+        a: ['None of the four rows', 'The appointment and two treatments', 'Only the appointment', 'All four rows'],
+        why: 'The transaction never committed, so all of it is discarded, including the rows already written.' },
+      { q: 'What ends a transaction by throwing its changes away?',
+        a: ['ROLLBACK', 'COMMIT', 'BEGIN', 'DELETE'],
+        why: 'COMMIT keeps the changes and ROLLBACK discards them. DELETE is just another change inside a transaction.' },
+      { q: 'Why send the confirmation text after the transaction, not inside it?',
+        a: ['A sent text can’t be rolled back', 'Texts are faster than databases, so order doesn’t matter', 'A transaction can only touch one table at a time', 'Phone numbers can’t be read inside a transaction'],
+        why: 'If the booking failed after the text went out, the client would hold a confirmation for a visit that doesn’t exist. A slow text service would also keep the transaction open.' },
+      { q: 'An admin page saves weekly hours in one request and holidays in a second. The second request fails. What happened?',
+        a: ['The hours were saved and the holidays weren’t', 'Both were undone, because it was one click on one page', 'The database keeps retrying the second one by itself', 'Neither is saved until the page reloads'],
+        why: 'Each request is its own transaction. If both must succeed together, send them in one request and save them in one transaction.' },
+      { q: 'Which job most needs a transaction?',
+        a: ['Moving $50 from one gift card to another', 'Showing today’s appointments', 'Loading the list of services', 'Counting last month’s bookings'],
+        why: 'It’s two writes that must both happen. Taking $50 off one card without adding it to the other loses money. The rest only read.' },
+    ],
+  },
+  {
+    id: 'consistency', mark: 'C', name: 'Consistency',
+    promise: 'A saved change never breaks the rules you set.',
+    lesson: [
+      'The database only enforces the rules you give it. Tell it “a visit ends after it starts” and it will refuse every row that breaks that, whichever page, script or person sent it.',
+      'The main kinds of rule are NOT NULL (must have a value), CHECK (must pass a test), UNIQUE (no duplicates) and FOREIGN KEY (must point at a real row).',
+    ],
+    demo: {
+      title: 'Try to save something wrong',
+      options: [
+        { label: 'Ends before it starts', steps: [
+          ['Server', 'Saves a visit from 3 PM to 2 PM', 'info'],
+          ['Database', 'CHECK (ends_at > starts_at) fails', 'bad'],
+        ], good: true, result: 'Refused. The table never holds an impossible visit.' },
+        { label: 'Same client twice', steps: [
+          ['Server', 'Saves Maria Lopez, 555-0123', 'ok'],
+          ['Server', 'Saves Maria Lopez, 555-0123 again', 'info'],
+          ['Database', 'UNIQUE (phone, name) fails', 'bad'],
+        ], good: true, result: 'Refused. There is still one Maria, and the code can look her up and use that row.' },
+        { label: 'Treatment for no visit', steps: [
+          ['Server', 'Saves a facial for appointment 999', 'info'],
+          ['Database', 'Appointment 999 doesn’t exist, so the FOREIGN KEY fails', 'bad'],
+        ], good: true, result: 'Refused. Every treatment belongs to a real appointment.' },
+      ],
+    },
+    app: 'The rules live in the database next to the tables, so no code path can skip them. The form and the server check too, but only to give friendlier messages.',
+    code: `ALTER TABLE appointments
+  ADD CHECK (ends_at > starts_at);
+
+CREATE UNIQUE INDEX one_row_per_client
+  ON clients (phone, name_key);`,
+    careful: 'This isn’t the “consistency” in the CAP theorem. That one is about several copies of the data agreeing with each other. ACID’s is about your rules holding.',
+    questions: [
+      { q: 'Which rule makes the database refuse a visit that ends before it starts?',
+        a: ['CHECK (ends_at > starts_at)', 'UNIQUE (starts_at, ends_at)', 'NOT NULL on ends_at', 'An index on ends_at'],
+        why: 'CHECK tests the values in a row. UNIQUE compares rows with each other, and NOT NULL only asks for a value to be there.' },
+      { q: 'Only your web form checks that phone numbers have 10 digits. What does ACID guarantee about the numbers in the table?',
+        a: ['Nothing', 'They always have 10 digits', 'Bad ones are fixed on save', 'Bad ones are refused on COMMIT'],
+        why: 'The database enforces only the rules it has been given. A script, or another page, could save anything.' },
+      { q: 'A treatment points to an appointment that doesn’t exist. Which rule stops it?',
+        a: ['Foreign key', 'Unique', 'Not null', 'Idempotency key'],
+        why: 'A foreign key says “this value must match a real row in that table”.' },
+      { q: 'Is the C in ACID the same as the C in CAP?',
+        a: ['No: ACID’s is about your rules, CAP’s is about copies agreeing', 'Yes: both mean that every saved value is correct', 'Yes: CAP is what ACID is called in the cloud', 'No: CAP’s C is short for “concurrency control across servers”'],
+        why: 'They share a word and little else. A single database has no copies to disagree, but it still needs its rules to hold.' },
+      { q: 'The code already looks for an existing client before adding one. Why add a UNIQUE rule too?',
+        a: ['Two requests at once can both find nothing', 'Code can’t compare names reliably, but a database can', 'It makes the table smaller', 'Databases require one on every table'],
+        why: 'Both requests look, both see no Maria, both add her. Only the database sees both writes.' },
+    ],
+  },
+  {
+    id: 'isolation', mark: 'I', name: 'Isolation',
+    promise: 'Work in progress is never seen half-finished by anyone else.',
+    lesson: [
+      'How strictly this holds is a setting, called the isolation level. A stricter level prevents more surprises, but the database may refuse a transaction and ask you to retry it.',
+    ],
+    table: {
+      head: ['Level', 'What you see', 'Postgres'],
+      rows: [
+        ['Read Committed', 'Only saved data, but it can change between two of your queries', 'The default'],
+        ['Repeatable Read', 'One frozen picture for the whole transaction', 'You ask for it'],
+        ['Serializable', 'As if transactions ran one at a time. Some are refused, and you retry them', 'You ask for it'],
+      ],
+    },
+    demo: {
+      title: 'Ana and Maria both want 2 PM',
+      options: [
+        { label: 'Read Committed', steps: [
+          ['Ana', 'Is 2 PM free? Yes', 'info'],
+          ['Maria', 'Is 2 PM free? Yes, Ana hasn’t saved yet', 'info'],
+          ['Ana', 'Saves 2 PM and commits', 'ok'],
+          ['Maria', 'Saves 2 PM and commits', 'ok'],
+        ], good: false, result: 'Two people at 2 PM. Neither saw unfinished work, so the level did its job. It just isn’t enough for “check, then save”.' },
+        { label: 'Serializable', steps: [
+          ['Ana', 'Is 2 PM free? Yes', 'info'],
+          ['Maria', 'Is 2 PM free? Yes', 'info'],
+          ['Ana', 'Saves 2 PM and commits', 'ok'],
+          ['Maria', 'Saves 2 PM. Refused: please retry', 'bad'],
+          ['Maria', 'Retries: is 2 PM free? No', 'info'],
+        ], good: true, result: 'One booking. Your code has to be ready to retry any transaction the database refuses.' },
+      ],
+    },
+    app: 'We use the default, Read Committed, because it’s simple and rarely refuses anything. For the one case it doesn’t cover, two overlapping bookings, we added a rule. That’s the Concurrency page.',
+    code: `-- The default. Nothing to write:
+BEGIN;
+
+-- Asking for more, when a job needs it:
+BEGIN ISOLATION LEVEL SERIALIZABLE;`,
+    careful: '“We use transactions” doesn’t mean “simultaneous requests are safe”. At the default level, checking first and then saving always leaves a gap.',
+    questions: [
+      { q: 'Maria’s booking is written but not committed. At Read Committed, what does Ana see?',
+        a: ['No sign of it', 'The booking, marked as pending', 'The booking, as normal', 'An error'],
+        why: 'Uncommitted work is invisible to everyone else. That’s also why Ana can think the time is free.' },
+      { q: 'Which isolation level does Postgres use unless you ask for another?',
+        a: ['Read Committed', 'Serializable', 'Repeatable Read', 'None'],
+        why: 'Many people assume it’s the strictest one. It isn’t.' },
+      { q: 'Two people check 2 PM, both see it free, and both save. The level is Read Committed and there’s no other rule. What happens?',
+        a: ['Both bookings are saved', 'The second save is refused', 'Both are undone', 'The second replaces the first'],
+        why: 'Each one did only valid things by itself. Something else has to notice that they clash.' },
+      { q: 'You switch to Serializable. What must your code be ready to do?',
+        a: ['Retry a transaction that was refused', 'Lock every table by hand before reading it', 'Handle one user at a time', 'Stop using indexes'],
+        why: 'Serializable stays safe by refusing some transactions. A refusal is normal, not a bug.' },
+      { q: 'A report runs two queries that must describe the same moment. What’s the lowest level that does that?',
+        a: ['Repeatable Read', 'Read Committed', 'Serializable', 'No level can'],
+        why: 'It gives the whole transaction one frozen picture. Read Committed takes a new picture for each query.' },
+    ],
+  },
+  {
+    id: 'durability', mark: 'D', name: 'Durability',
+    promise: 'Once it says “saved”, it stays saved.',
+    lesson: [
+      'Before Postgres confirms a COMMIT, it writes the change to a log on disk, called the write-ahead log. If the power goes out a moment later, it reads the log when it restarts and finishes the job.',
+      'So the order matters: write first, confirm second.',
+    ],
+    demo: {
+      title: 'Cut the power right after a booking',
+      options: [
+        { label: 'Confirm, then write', steps: [
+          ['Server', 'Tells Maria “You’re booked!”', 'ok'],
+          ['Server', 'Power cut', 'bad'],
+          ['Database', 'Restarts with no trace of the booking', 'bad'],
+        ], good: false, result: 'Maria arrives for a visit nobody knows about.' },
+        { label: 'Write, then confirm', steps: [
+          ['Database', 'Writes the booking to its log on disk', 'ok'],
+          ['Server', 'Tells Maria “You’re booked!”', 'ok'],
+          ['Server', 'Power cut', 'bad'],
+          ['Database', 'Restarts, reads the log, and has the booking', 'ok'],
+        ], good: true, result: 'The promise made to Maria is kept.' },
+      ],
+    },
+    app: 'Postgres does the hard part. Our part is to wait for the save before telling the client anything.',
+    code: `await appointments.AddAsync(appointment);  // returns after COMMIT
+return ToConfirmation(appointment);        // only now: “You’re booked”`,
+    careful: 'Durable isn’t the same as backed up. If someone deletes a year of bookings by mistake, that delete is durable too. Only a backup brings them back.',
+    questions: [
+      { q: 'When is it safe to tell the client “You’re booked”?',
+        a: ['After the COMMIT succeeds', 'After the form passes its checks', 'As soon as the insert is sent', 'After the text goes out'],
+        why: 'Before COMMIT, the booking can still fail or vanish. After the text is needlessly late.' },
+      { q: 'What does Postgres write to disk before it confirms a COMMIT?',
+        a: ['The write-ahead log', 'A full backup', 'The query plan', 'A copy on another server'],
+        why: 'Adding to a log is quick, and it holds enough to rebuild the change after a crash.' },
+      { q: 'Someone deletes last year’s bookings and commits. How does durability help?',
+        a: ['It doesn’t: the delete is permanent too', 'It brings them back the next time the server restarts', 'It blocks large deletes', 'It keeps deleted rows for a year'],
+        why: 'Durability protects whatever was committed, mistakes included. This is what backups are for.' },
+      { q: 'The power fails after the insert but before COMMIT. After the restart, the booking is…',
+        a: ['Gone, as if it never started', 'Saved', 'Saved, but marked unfinished', 'Half saved'],
+        why: 'Durability only covers committed work. Atomicity clears away the rest.' },
+      { q: 'The database server’s only disk is destroyed. What saves your committed bookings?',
+        a: ['A copy on another machine', 'The write-ahead log', 'Serializable isolation', 'A UNIQUE rule'],
+        why: 'The log was on the same disk. You need a replica or a backup somewhere else.' },
+    ],
+  },
+  {
+    id: 'concurrency', mark: '⇄', name: 'Concurrency control',
+    promise: 'The machinery that keeps simultaneous work from colliding.',
+    lesson: [
+      'Isolation is the promise. Concurrency control is how it’s kept, plus the extra rules you add where the default promise is too weak.',
+    ],
+    table: {
+      head: ['Tool', 'How it works', 'Good for'],
+      rows: [
+        ['Database rule', 'The second clashing save is refused', 'Double bookings, duplicate clients'],
+        ['Conditional update', 'Change the row only if nobody has yet', 'Sending a reminder once'],
+        ['Version number', 'Save only if the row is still the one you read', 'Two people editing one record'],
+        ['Lock', 'Others wait until you finish (SELECT … FOR UPDATE)', 'Short jobs on a very busy row'],
+      ],
+    },
+    demo: {
+      title: 'Ana and Maria again, at the same instant',
+      options: [
+        { label: 'Check first only', steps: [
+          ['Ana', 'Is 2 PM free? Yes', 'info'],
+          ['Maria', 'Is 2 PM free? Yes', 'info'],
+          ['Ana', 'Saves 2 PM', 'ok'],
+          ['Maria', 'Saves 2 PM', 'ok'],
+        ], good: false, result: 'Double booked. The check was true when it ran, and out of date by the time of the save.' },
+        { label: 'Check, plus a database rule', steps: [
+          ['Ana', 'Is 2 PM free? Yes', 'info'],
+          ['Maria', 'Is 2 PM free? Yes', 'info'],
+          ['Ana', 'Saves 2 PM', 'ok'],
+          ['Database', 'Makes Maria’s save wait for Ana’s to finish', 'info'],
+          ['Database', 'Refuses Maria’s: it overlaps', 'bad'],
+        ], good: true, result: 'One booking. The app turns the refusal into “That time was just booked. Please choose another.”' },
+      ],
+    },
+    app: 'One rule in Postgres does it, however many servers are running:',
+    code: `ALTER TABLE appointments
+ADD CONSTRAINT no_overlap
+EXCLUDE USING gist (tstzrange(starts_at, ends_at, '[)') WITH &&)
+WHERE (status = 'Booked');`,
+    parts: [
+      ['tstzrange(…)', 'treats each visit as a block of time'],
+      ["'[)'", 'includes the start but not the end, so 2–3 and 3–4 can touch'],
+      ['EXCLUDE … WITH &&', 'no two rows may overlap'],
+      ["WHERE status = 'Booked'", 'cancelled visits don’t count, so their time opens up again'],
+    ],
+    careful: 'A check in your code is still worth having, because it gives a quick, friendly answer. Just don’t rely on it alone.',
+    compare: true,
+    questions: [
+      { q: 'How does concurrency control relate to the I in ACID?',
+        a: ['Isolation is the promise; concurrency control is how it’s kept', 'They’re two names for the same thing in different databases', 'Concurrency control replaces transactions', 'Isolation is only for reading; concurrency control is only for writing'],
+        why: 'Locks, row versions and rules are the machinery. The isolation level says how much they promise.' },
+      { q: 'A client cancels 2 PM. Which part of the rule lets someone else take it?',
+        a: ["WHERE (status = 'Booked')", 'EXCLUDE … WITH &&', "'[)'", 'tstzrange(…)'],
+        why: 'The rule only looks at booked rows. Once a visit is cancelled, it stops blocking that time.' },
+      { q: 'Two people grab that reopened slot at the same moment. Which part makes sure only one gets it?',
+        a: ['EXCLUDE … WITH &&', "WHERE (status = 'Booked')", "'[)'", 'tstzrange(…)'],
+        why: '&& means “overlaps” and EXCLUDE means “no two rows may”. The second save waits, then is refused.' },
+      { q: 'Two servers wake up to send the same reminder. Which update lets exactly one of them win?',
+        a: ['SET sent_at = now() WHERE id = 7 AND sent_at IS NULL', 'SET sent_at = now() WHERE id = 7', 'SET sent_at = NULL WHERE id = 7', 'SET sent_at = now() WHERE sent_at IS NOT NULL'],
+        why: 'The first update fills in sent_at, so the second one matches no rows. Zero rows changed means “someone else has it”.' },
+      { q: 'Two people edit the same client. The second save silently wipes out the first. What’s a light fix?',
+        a: ['A version number, checked when saving', 'An idempotency key', 'A nightly backup', 'A longer timeout'],
+        why: 'Save only if the version is still the one you read. If it isn’t, show the newer details and let the person decide.' },
+    ],
+  },
+  {
+    id: 'idempotency', mark: '↻', name: 'Idempotency',
+    promise: 'Sending the same request twice does the same as sending it once.',
+    lesson: [
+      'Phones lose signal and people double-tap. When no answer comes back, the sender can’t tell whether the request failed or only the reply got lost, so it has to try again safely.',
+      'The fix is a key: a random id the client makes for each attempt and sends every time it retries. If the server has seen the key before, it returns the first answer and does nothing new.',
+    ],
+    demo: {
+      title: 'Maria taps Book, then loses signal',
+      options: [
+        { label: 'No key', steps: [
+          ['Maria', 'Sends the booking', 'info'],
+          ['Server', 'Saves it, but the reply never arrives', 'bad'],
+          ['Maria', 'Sends it again', 'info'],
+          ['Database', 'Refuses: that time is taken', 'bad'],
+        ], good: false, result: 'She’s told her time is gone, and the person who took it is her.' },
+        { label: 'With a key', steps: [
+          ['Maria', 'Sends the booking with key 7f3a', 'info'],
+          ['Server', 'Saves it, but the reply never arrives', 'bad'],
+          ['Maria', 'Sends it again with key 7f3a', 'info'],
+          ['Server', 'Has seen 7f3a: returns the first booking', 'ok'],
+        ], good: true, result: 'She sees her confirmation. There is one booking.' },
+        { label: 'A payment, no key', steps: [
+          ['Maria', 'Sends a $50 payment', 'info'],
+          ['Server', 'Charges her, but the reply never arrives', 'bad'],
+          ['Maria', 'Sends it again', 'info'],
+          ['Server', 'Charges her again', 'bad'],
+        ], good: false, result: 'She pays $100. A time slot can only be taken once, but a card can be charged again and again.' },
+      ],
+    },
+    app: 'The booking page makes the key, the server looks it up first, and a UNIQUE rule catches two copies that arrive together.',
+    code: `// Browser: one key per attempt, reused on every retry
+headers: { 'Idempotency-Key': key }
+
+// Server: seen it before? Return that booking
+var existing = await appointments.GetByKeyAsync(key);
+if (existing != null) return ToConfirmation(existing);`,
+    careful: 'If Maria picks a different time, that’s a new request and needs a new key. Reusing the old one would hand back her first booking.',
+    questions: [
+      { q: 'Maria’s phone sends the same booking twice with the same key. What does the second one get?',
+        a: ['The original booking', 'An error: time taken', 'A second booking', 'Nothing'],
+        why: 'Same key, same answer. From her side, it’s as if the first reply had arrived.' },
+      { q: 'Same retry, but with no key. The no-overlap rule is on. What does she get?',
+        a: ['An error: time taken', 'The original booking', 'A second booking', 'Two confirmations'],
+        why: 'The rule protects the calendar, but it can’t tell that both requests came from the same tap.' },
+      { q: 'Which HTTP method is not idempotent by definition?',
+        a: ['POST', 'GET', 'PUT', 'DELETE'],
+        why: 'Reading twice, setting the same value twice, or deleting twice all end in the same state. POST usually creates something new each time, which is why it needs a key.' },
+      { q: 'Her booking fails because the time was taken. She picks another time and taps Book. The key should be…',
+        a: ['New', 'The same', 'Empty', 'Her phone number'],
+        why: 'A different choice is a different request. Keys belong to an attempt, not to a person.' },
+      { q: 'Two copies of a request arrive at the same instant. What reliably lets only one through?',
+        a: ['A UNIQUE rule on the key in the database', 'Looking the key up carefully just before saving', 'A list of recent keys kept in the server’s memory', 'Turning off the button after a tap'],
+        why: 'Both copies can look and find nothing. Memory isn’t shared between servers, and a turned-off button does nothing for network retries.' },
+    ],
+  },
+  {
+    id: 'design', mark: '{ }', name: 'API and database design',
+    promise: 'Putting all of it into one endpoint.',
+    lesson: ['Here is a booking request, step by step, and the idea behind each one.'],
+    walk: [
+      ['Check the input', 'Report every bad field at once, with 400.', 'Consistency'],
+      ['Look up the idempotency key', 'Seen it? Return that booking and stop.', 'Idempotency'],
+      ['Look up price and length yourself', 'Never trust numbers sent by the browser.', 'Trust'],
+      ['Check that the time is free', 'Gives a quick, clear answer in the usual case.', 'Friendly errors'],
+      ['Save everything in one transaction', 'The visit and its treatments, together.', 'Atomicity'],
+      ['Let the database have the last word', 'If it refuses an overlap, answer 409 with a message a person can act on.', 'Concurrency control'],
+      ['Answer 201, only after COMMIT', 'Now “You’re booked” is true.', 'Durability'],
+      ['Then send the text', 'Outside the transaction. If it fails, log it and keep the booking.', 'Atomicity'],
+    ],
+    table: {
+      head: ['Answer', 'Means', 'Example'],
+      rows: [
+        ['200 / 201', 'It worked / it was created', 'Booking confirmed'],
+        ['400', 'The request itself is wrong', 'Missing phone number'],
+        ['401 / 403', 'Not signed in / not allowed', 'Opening the client list'],
+        ['404', 'No such thing', 'Unknown booking link'],
+        ['409', 'It clashes with what’s there now', 'Time just taken'],
+        ['422', 'Understood, but a rule says no', 'Too late to cancel online'],
+        ['429', 'Slow down', 'Ten logins in a minute'],
+        ['500', 'Our fault', 'A bug. Safe to retry only with a key'],
+      ],
+    },
+    lists: [
+      ['Database checklist', [
+        'Put the rules that must never break in the database.',
+        'Store times in UTC, and show them in the local time zone.',
+        'Copy the price onto the booking, so changing it later doesn’t rewrite history.',
+        'Mark things cancelled instead of deleting them.',
+        'Index the columns you search by.',
+        'Keep transactions short, with no calls to other services inside.',
+      ]],
+      ['API checklist', [
+        'Accept choices, not facts: “facial, 2 PM”, never “price $1”.',
+        'Give errors a fixed code for the app and a sentence for the person.',
+        'Make anything that creates or charges safe to retry.',
+        'Check who is asking on every private endpoint.',
+        'Use long random ids in private links, not 1, 2, 3.',
+        'Limit how fast one caller can try.',
+      ]],
+    ],
+    questions: [
+      { q: 'A booking request arrives with price: 1. What should the server do?',
+        a: ['Ignore it and look the price up', 'Save it: the client agreed to it', 'Ask the client to confirm it', 'Round it up'],
+        why: 'Anyone can edit what their browser sends. Accept the choice of service, and look up the facts.' },
+      { q: 'The time was free when the page loaded, but someone just took it. Which status fits best?',
+        a: ['409 Conflict', '200 OK', '404 Not Found', '500 Server Error'],
+        why: 'Nothing is broken and the request was well formed. It clashes with the current state.' },
+      { q: 'The database refuses overlaps anyway. Why check for a free slot in code first?',
+        a: ['For a quick, clear answer in the usual case', 'The database rule only runs once a night', 'It removes the need for a transaction afterwards', 'It makes the save atomic'],
+        why: 'The check is for people and the rule is for certainty. You want both.' },
+      { q: 'How should appointment times be stored?',
+        a: ['In UTC, shown in the local time zone', 'As text, exactly as typed', 'In each visitor’s own time zone', 'As the hour only'],
+        why: 'UTC never jumps for daylight saving, so comparing and sorting always work.' },
+      { q: 'A client cancels. What’s usually best?',
+        a: ['Mark it cancelled and keep the row', 'Delete the row', 'Set its length to zero', 'Move it to next year'],
+        why: 'You keep the history for reports and disputes. The no-overlap rule skips cancelled rows, so the time still opens up.' },
+      { q: 'The text-message service is very slow today. What should booking do?',
+        a: ['Save, confirm, then send the text separately', 'Wait for the text to finish inside the transaction', 'Cancel bookings until it recovers', 'Send the text before saving'],
+        why: 'A slow helper shouldn’t hold the database open or stop people from booking.' },
+    ],
+  },
+]
+
+const COMPARE = {
+  head: ['Idea', 'The question it answers', 'Without it'],
+  rows: [
+    ['Atomicity', 'Did all of it happen?', 'A visit with no treatment'],
+    ['Consistency', 'Does it follow the rules?', 'A visit that ends before it starts'],
+    ['Isolation', 'What can others see while I work?', 'Decisions made on unfinished data'],
+    ['Durability', 'Will it still be there after a crash?', 'A confirmed visit that vanishes'],
+    ['Concurrency control', 'What if two people act at once?', 'Two clients at 2 PM'],
+    ['Idempotency', 'What if one person’s request arrives twice?', 'Charged twice'],
+  ],
+}
+</script>
+
+<script>
+const $ = (sel) => document.querySelector(sel)
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+const shuffle = (list) => {
+  const out = [...list]
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  return out
+}
+
+// Best scores stay in this browser. Private windows may refuse to store them, which is fine.
+const best = {
+  all() { try { return JSON.parse(localStorage.getItem('acid-lab')) || {} } catch { return {} } },
+  save(id, right) {
+    const all = this.all()
+    if (right > (all[id] ?? -1)) try { localStorage.setItem('acid-lab', JSON.stringify({ ...all, [id]: right })) } catch {}
+  },
+}
+
+const MIXED = { id: 'mixed', mark: '?', name: 'Mixed test', promise: 'Ten questions from every topic, in a random order.', count: 10 }
+const total = (t) => t.count ?? t.questions.length
+
+const table = ({ head, rows }) => `<div class="scroll"><table>
+  <thead><tr>${head.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead>
+  <tbody>${rows.map(([first, ...rest]) => `<tr><th scope="row">${esc(first)}</th>${rest.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody>
+</table></div>`
+
+function drawNav(current) {
+  const scores = best.all()
+  $('nav').innerHTML = `<a class="home" href="#/">ACID, explained with a booking app</a><ul>${[...TOPICS, MIXED]
+    .map((t) => `<li><a href="#/${t.id}" ${t.id === current ? 'aria-current="page"' : ''}>
+      <span class="mark" aria-hidden="true">${esc(t.mark)}</span><span>${t.name}</span>
+      <span class="best">${t.id in scores ? `<span aria-label="best score">${scores[t.id]}/${total(t)}</span>` : ''}</span></a></li>`)
+    .join('')}</ul>`
+  // On a phone the list scrolls sideways: keep the open topic in view
+  const list = $('nav ul'), open = $('nav [aria-current]')
+  if (open) list.scrollLeft = open.offsetLeft - list.offsetLeft - 16
+}
+
+const header = (t, mode) => `
+  <header class="head"><div class="tile ${t.mark.length > 1 || !/[A-Z]/.test(t.mark) ? 'small' : ''}" aria-hidden="true">${esc(t.mark)}</div>
+  <div><h1 tabindex="-1">${t.name}</h1><p>${t.promise}</p></div></header>
+  ${t === MIXED ? '' : `<div class="modes"><a href="#/${t.id}" ${mode === 'learn' ? 'aria-current="page"' : ''}>Learn</a><a href="#/${t.id}/test" ${mode === 'test' ? 'aria-current="page"' : ''}>Test</a></div>`}`
+
+function drawHome() {
+  $('main').innerHTML = `<div class="intro"><h1 tabindex="-1">One small booking app, and everything that can go wrong with it</h1>
+    <p>Clients pick a treatment and a time, and tap Book. That one tap is enough to meet every idea here: the four promises a database makes (ACID), and three more you need around them.</p>
+    <p>Each topic has a short lesson with something to try, then a test.</p>
+    <section class="sheet"><h2>How they differ</h2>${table(COMPARE)}</section>
+    <div class="row" style="margin-top:1.5rem"><a class="go" href="#/${TOPICS[0].id}">Start with ${TOPICS[0].name}</a><a class="go quiet" href="#/mixed">Take the mixed test</a></div></div>`
+}
+
+function drawLesson(t) {
+  const next = TOPICS[TOPICS.indexOf(t) + 1]
+  $('main').innerHTML = `<div>${header(t, 'learn')}
+    ${t.lesson.map((p) => `<p>${esc(p)}</p>`).join('')}
+    ${t.walk ? `<section class="sheet"><h2>POST /bookings</h2><ol class="walk">${t.walk.map(([a, b, c]) => `<li><div><strong>${esc(a)}</strong> <em>${c}</em><br>${esc(b)}</div></li>`).join('')}</ol></section>` : ''}
+    ${t.demo ? `<section class="sheet"><h2>Try it: ${esc(t.demo.title)}</h2>
+      <div class="choices">${t.demo.options.map((o, i) => `<button type="button" data-demo="${i}" aria-pressed="false">${esc(o.label)}</button>`).join('')}</div>
+      <div id="demo" aria-live="polite"><p class="count">Pick one to see what happens.</p></div></section>` : ''}
+    ${t.table ? `<section class="sheet"><h2>${{ isolation: 'The levels', concurrency: 'The tools', design: 'Which status to answer with' }[t.id]}</h2>${table(t.table)}</section>` : ''}
+    ${t.code ? `<section class="sheet"><h2>In our app</h2><p>${esc(t.app)}</p><pre tabindex="0"><code>${esc(t.code)}</code></pre>
+      ${t.parts ? `<dl class="parts">${t.parts.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>` : ''}</section>` : ''}
+    ${t.compare ? `<section class="sheet"><h2>How it differs from the rest</h2>${table(COMPARE)}</section>` : ''}
+    ${t.lists ? `<div class="lists">${t.lists.map(([h, items]) => `<section class="sheet"><h2>${h}</h2><ul>${items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></section>`).join('')}</div>` : ''}
+    ${t.careful ? `<aside class="careful"><h2>Easy to get wrong</h2><p>${esc(t.careful)}</p></aside>` : ''}
+    <div class="row" style="margin-top:1.5rem"><a class="go" href="#/${t.id}/test">Test yourself</a>${next ? `<a class="go quiet" href="#/${next.id}">Next: ${next.name}</a>` : ''}</div></div>`
+
+  const buttons = document.querySelectorAll('[data-demo]')
+  buttons.forEach((b) => b.addEventListener('click', () => {
+    buttons.forEach((x) => x.setAttribute('aria-pressed', x === b))
+    const o = t.demo.options[b.dataset.demo]
+    const icon = { ok: '✓', bad: '✗', info: '·' }
+    $('#demo').innerHTML = `<ol class="steps">${o.steps.map(([who, what, how], i) => `<li style="--i:${i}"><span class="who">${who}</span><span class="${how}" aria-hidden="true">${icon[how]}</span><span>${esc(what)}</span></li>`).join('')}</ol>
+      <p class="result ${o.good ? 'good' : 'poor'}" style="--i:${o.steps.length};margin-top:.85rem">${esc(o.result)}</p>`
+  }))
+}
+
+function drawTest(t) {
+  const questions = t === MIXED ? shuffle(TOPICS.flatMap((x) => x.questions)).slice(0, MIXED.count) : t.questions
+  const missed = []
+  let at = 0
+
+  const ask = () => {
+    const { q, a, why } = questions[at]
+    $('main').innerHTML = `<div>${header(t, 'test')}<section class="sheet">
+      <p class="count">Question ${at + 1} of ${questions.length}</p>
+      <h2 class="question" tabindex="-1">${esc(q)}</h2>
+      <div class="answers">${shuffle(a).map((x) => `<button type="button">${esc(x)}</button>`).join('')}</div>
+      <div id="why" aria-live="polite"></div></section></div>`
+    if (at > 0) $('.question').focus()
+
+    const buttons = [...document.querySelectorAll('.answers button')]
+    buttons.forEach((b) => b.addEventListener('click', () => {
+      const right = b.textContent === a[0]
+      if (!right) { b.classList.add('wrong'); missed.push(questions[at]) }
+      buttons.forEach((x) => { x.disabled = true; if (x.textContent === a[0]) x.classList.add('right') })
+      const last = at === questions.length - 1
+      $('#why').innerHTML = `<p class="result ${right ? 'good' : 'poor'}"><strong>${right ? 'Right.' : 'Not quite.'}</strong> ${esc(why)}</p>
+        <button type="button" class="go" style="margin-top:.85rem">${last ? 'See your score' : 'Next question'}</button>`
+      $('#why .go').addEventListener('click', () => { at++; last ? finish() : ask() })
+      $('#why .go').focus()
+    }))
+  }
+
+  const finish = () => {
+    const right = questions.length - missed.length
+    best.save(t.id, right)
+    drawNav(t.id)
+    const next = TOPICS[TOPICS.indexOf(t) + 1]
+    $('main').innerHTML = `<div>${header(t, 'test')}<section class="sheet">
+      <p class="score" tabindex="-1" aria-label="${right} right out of ${questions.length}">${right}/${questions.length}</p>
+      <p>${missed.length === 0 ? 'All of them. You’ve got this one.' : missed.length === 1 ? 'Just one to look at again:' : 'Worth another look:'}</p>
+      ${missed.length ? `<ul class="missed">${missed.map((m) => `<li><strong>${esc(m.q)}</strong><br>${esc(m.a[0])}. ${esc(m.why)}</li>`).join('')}</ul>` : ''}
+      <div class="row"><button type="button" class="go" id="again">Try again</button>
+      ${t === MIXED ? '' : next ? `<a class="go quiet" href="#/${next.id}">Next: ${next.name}</a>` : '<a class="go quiet" href="#/mixed">Take the mixed test</a>'}</div></section></div>`
+    $('.score').focus()
+    $('#again').addEventListener('click', () => { missed.length = 0; drawTest(t) })
+  }
+  ask()
+}
+
+function route(event) {
+  const [, id, mode] = location.hash.split('/')
+  const topic = TOPICS.find((t) => t.id === id)
+  drawNav(id)
+  if (id === 'mixed') drawTest(MIXED)
+  else if (topic) mode === 'test' ? drawTest(topic) : drawLesson(topic)
+  else drawHome()
+  document.title = `${id === 'mixed' ? 'Mixed test · ' : topic ? `${topic.name} · ` : ''}ACID, explained with a booking app`
+  if (event) { scrollTo(0, 0); $('h1').focus({ preventScroll: true }) }
+}
+addEventListener('hashchange', route)
+route()
+</script>
+</body>
+</html>
