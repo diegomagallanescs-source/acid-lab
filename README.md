@@ -1,7 +1,8 @@
 # ACID, explained with a booking app
 
 A small one-page site for learning ACID, concurrency control, idempotency, and API and database design.
-Every topic has a short lesson, something to try, and a test. There's also a mixed test.
+The main page explains what each idea does and why it exists, and follows Mario through a booking without it and with it.
+Every topic also has a page with code and something to try, and a test. There's a mixed test too.
 
 It's a single file with nothing to install: open `index.html` in a browser.
 

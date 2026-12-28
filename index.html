@@ -10,14 +10,14 @@
   color-scheme: light dark;
   --page: #f6f8fc; --sheet: #ffffff; --rule: #d6ddec; --ink: #17203a; --soft: #525d7a;
   --blue: #2546b5; --blue-wash: #e8edfb;
-  --ok: #17693f; --ok-wash: #e3f4ea; --bad: #b3301b; --bad-wash: #fcebe7;
+  --ok: #17693f; --ok-wash: #e3f4ea; --bad: #b3301b; --bad-wash: #fcebe7; --warn: #7a5200; --warn-wash: #fdf1d3;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --page: #10141f; --sheet: #181e2d; --rule: #303a52; --ink: #e8ecf7; --soft: #a5b0cb;
     --blue: #9db3ff; --blue-wash: #232d4a;
-    --ok: #7fd6a4; --ok-wash: #17332a; --bad: #ff9d8a; --bad-wash: #3b211f;
+    --ok: #7fd6a4; --ok-wash: #17332a; --bad: #ff9d8a; --bad-wash: #3b211f; --warn: #f0c66b; --warn-wash: #362c17;
   }
 }
 * { box-sizing: border-box; margin: 0; }
@@ -57,6 +57,32 @@ main > div > .sheet { margin-top: 1.5rem; }
 .sheet > * + * { margin-top: .85rem; }
 .sheet h2 { font-size: 1.25rem; }
 .intro h1 { font-size: 2.3rem; margin-bottom: .75rem; }
+
+/* Main page: one chapter per topic, with Mario's day side by side */
+.jump { display: flex; flex-wrap: wrap; gap: .5rem; }
+.jump button { border: 1.5px solid var(--rule); background: var(--sheet); border-radius: 8px; padding: .35rem .8rem; font-weight: 600; font-size: .95rem; color: var(--blue); }
+.jump button:hover { border-color: var(--blue); }
+.intro > .chapter { margin-top: 3rem; padding-top: 2.5rem; border-top: 1px solid var(--rule); scroll-margin-top: 0; }
+.chapter > * + * { margin-top: 1rem; }
+.chapter h2 { font-size: 1.8rem; }
+.chapter h3 { font-size: 1.1rem; margin-top: 1.4rem; }
+.chapter h3 + p { margin-top: .3rem; }
+.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.chapter > .sides { margin-top: 1.5rem; }
+.side { background: var(--sheet); border: 1px solid var(--rule); border-radius: 14px; padding: 1.1rem 1.2rem; display: flex; flex-direction: column; gap: 1rem; }
+.side h4 { font-size: 1.05rem; line-height: 1.3; }
+.story { list-style: none; padding: 0; display: grid; gap: .7rem; font-size: 1rem; line-height: 1.5; }
+.story li { display: grid; }
+.story .when { font: 600 .82rem/1.5 var(--mono); color: var(--soft); }
+.screens { margin-top: auto; padding-top: 1rem; border-top: 1px solid var(--rule); display: grid; gap: .8rem; }
+.screens figure { margin: 0; }
+.screens figcaption { font-size: .9rem; font-weight: 600; margin-bottom: .3rem; }
+.screen { display: flex; gap: .7rem; border-radius: 10px; padding: .7rem .9rem; line-height: 1.45; }
+.screen .mood { font-weight: 700; }
+.screen.good { background: var(--ok-wash); color: var(--ok); }
+.screen.bad { background: var(--bad-wash); color: var(--bad); }
+.screen.warn { background: var(--warn-wash); color: var(--warn); }
+.aside { color: var(--soft); }
 
 /* Demo */
 .choices { display: flex; flex-wrap: wrap; gap: .5rem; }
@@ -127,6 +153,8 @@ tr:last-child > * { border-bottom: 0; }
   .head h1 { font-size: 1.6rem; }
   .head p { font-size: 1.05rem; }
   .intro h1 { font-size: 1.8rem; }
+  .chapter h2 { font-size: 1.5rem; }
+  .sides { grid-template-columns: 1fr; }
   .sheet { padding: 1.1rem; }
   .steps li { grid-template-columns: 4.9rem 1.1rem 1fr; }
   .lists { grid-template-columns: 1fr; }
@@ -157,16 +185,16 @@ const TOPICS = [
       title: 'Crash the server halfway through a booking',
       options: [
         { label: 'No transaction', steps: [
-          ['Server', 'Saves the appointment: Maria, 2 PM', 'ok'],
+          ['Server', 'Saves the appointment: Mario, 2 PM', 'ok'],
           ['Server', 'Crashes', 'bad'],
           ['Server', 'Never saves the treatment', 'bad'],
-        ], good: false, result: 'The calendar shows Maria at 2 PM with no treatment. Someone has to notice and clean it up.' },
+        ], good: false, result: 'The calendar shows Mario at 2 PM with no treatment. Someone has to notice and clean it up.' },
         { label: 'One transaction', steps: [
           ['Server', 'BEGIN', 'info'],
           ['Server', 'Saves the appointment. Nobody else can see it yet', 'info'],
           ['Server', 'Crashes before COMMIT', 'bad'],
           ['Database', 'Restarts and discards the unfinished work', 'ok'],
-        ], good: true, result: 'Nothing was saved, so nothing is broken. Maria can simply try again.' },
+        ], good: true, result: 'Nothing was saved, so nothing is broken. Mario can simply try again.' },
       ],
     },
     app: 'The appointment and its treatments are added together and saved with one call. The database library wraps that call in a transaction.',
@@ -206,10 +234,10 @@ await db.SaveChangesAsync();        // one transaction: every row, or none`,
           ['Database', 'CHECK (ends_at > starts_at) fails', 'bad'],
         ], good: true, result: 'Refused. The table never holds an impossible visit.' },
         { label: 'Same client twice', steps: [
-          ['Server', 'Saves Maria Lopez, 555-0123', 'ok'],
-          ['Server', 'Saves Maria Lopez, 555-0123 again', 'info'],
+          ['Server', 'Saves Mario Lopez, 555-0123', 'ok'],
+          ['Server', 'Saves Mario Lopez, 555-0123 again', 'info'],
           ['Database', 'UNIQUE (phone, name) fails', 'bad'],
-        ], good: true, result: 'Refused. There is still one Maria, and the code can look her up and use that row.' },
+        ], good: true, result: 'Refused. There is still one Mario, and the code can find that row and use it.' },
         { label: 'Treatment for no visit', steps: [
           ['Server', 'Saves a facial for appointment 999', 'info'],
           ['Database', 'Appointment 999 doesn’t exist, so the FOREIGN KEY fails', 'bad'],
@@ -238,7 +266,7 @@ CREATE UNIQUE INDEX one_row_per_client
         why: 'They share a word and little else. A single database has no copies to disagree, but it still needs its rules to hold.' },
       { q: 'The code already looks for an existing client before adding one. Why add a UNIQUE rule too?',
         a: ['Two requests at once can both find nothing', 'Code can’t compare names reliably, but a database can', 'It makes the table smaller', 'Databases require one on every table'],
-        why: 'Both requests look, both see no Maria, both add her. Only the database sees both writes.' },
+        why: 'Both requests look, neither finds Mario, and both add one. Only the database sees both writes.' },
     ],
   },
   {
@@ -256,20 +284,20 @@ CREATE UNIQUE INDEX one_row_per_client
       ],
     },
     demo: {
-      title: 'Ana and Maria both want 2 PM',
+      title: 'Ana and Mario both want 2 PM',
       options: [
         { label: 'Read Committed', steps: [
           ['Ana', 'Is 2 PM free? Yes', 'info'],
-          ['Maria', 'Is 2 PM free? Yes, Ana hasn’t saved yet', 'info'],
+          ['Mario', 'Is 2 PM free? Yes, Ana hasn’t saved yet', 'info'],
           ['Ana', 'Saves 2 PM and commits', 'ok'],
-          ['Maria', 'Saves 2 PM and commits', 'ok'],
+          ['Mario', 'Saves 2 PM and commits', 'ok'],
         ], good: false, result: 'Two people at 2 PM. Neither saw unfinished work, so the level did its job. It just isn’t enough for “check, then save”.' },
         { label: 'Serializable', steps: [
           ['Ana', 'Is 2 PM free? Yes', 'info'],
-          ['Maria', 'Is 2 PM free? Yes', 'info'],
+          ['Mario', 'Is 2 PM free? Yes', 'info'],
           ['Ana', 'Saves 2 PM and commits', 'ok'],
-          ['Maria', 'Saves 2 PM. Refused: please retry', 'bad'],
-          ['Maria', 'Retries: is 2 PM free? No', 'info'],
+          ['Mario', 'Saves 2 PM. Refused: please retry', 'bad'],
+          ['Mario', 'Retries: is 2 PM free? No', 'info'],
         ], good: true, result: 'One booking. Your code has to be ready to retry any transaction the database refuses.' },
       ],
     },
@@ -281,7 +309,7 @@ BEGIN;
 BEGIN ISOLATION LEVEL SERIALIZABLE;`,
     careful: '“We use transactions” doesn’t mean “simultaneous requests are safe”. At the default level, checking first and then saving always leaves a gap.',
     questions: [
-      { q: 'Maria’s booking is written but not committed. At Read Committed, what does Ana see?',
+      { q: 'Mario’s booking is written but not committed. At Read Committed, what does Ana see?',
         a: ['No sign of it', 'The booking, marked as pending', 'The booking, as normal', 'An error'],
         why: 'Uncommitted work is invisible to everyone else. That’s also why Ana can think the time is free.' },
       { q: 'Which isolation level does Postgres use unless you ask for another?',
@@ -309,16 +337,16 @@ BEGIN ISOLATION LEVEL SERIALIZABLE;`,
       title: 'Cut the power right after a booking',
       options: [
         { label: 'Confirm, then write', steps: [
-          ['Server', 'Tells Maria “You’re booked!”', 'ok'],
+          ['Server', 'Tells Mario “You’re booked!”', 'ok'],
           ['Server', 'Power cut', 'bad'],
           ['Database', 'Restarts with no trace of the booking', 'bad'],
-        ], good: false, result: 'Maria arrives for a visit nobody knows about.' },
+        ], good: false, result: 'Mario arrives for a visit nobody knows about.' },
         { label: 'Write, then confirm', steps: [
           ['Database', 'Writes the booking to its log on disk', 'ok'],
-          ['Server', 'Tells Maria “You’re booked!”', 'ok'],
+          ['Server', 'Tells Mario “You’re booked!”', 'ok'],
           ['Server', 'Power cut', 'bad'],
           ['Database', 'Restarts, reads the log, and has the booking', 'ok'],
-        ], good: true, result: 'The promise made to Maria is kept.' },
+        ], good: true, result: 'The promise made to Mario is kept.' },
       ],
     },
     app: 'Postgres does the hard part. Our part is to wait for the save before telling the client anything.',
@@ -359,20 +387,20 @@ return ToConfirmation(appointment);        // only now: “You’re booked”`,
       ],
     },
     demo: {
-      title: 'Ana and Maria again, at the same instant',
+      title: 'Ana and Mario again, at the same instant',
       options: [
         { label: 'Check first only', steps: [
           ['Ana', 'Is 2 PM free? Yes', 'info'],
-          ['Maria', 'Is 2 PM free? Yes', 'info'],
+          ['Mario', 'Is 2 PM free? Yes', 'info'],
           ['Ana', 'Saves 2 PM', 'ok'],
-          ['Maria', 'Saves 2 PM', 'ok'],
+          ['Mario', 'Saves 2 PM', 'ok'],
         ], good: false, result: 'Double booked. The check was true when it ran, and out of date by the time of the save.' },
         { label: 'Check, plus a database rule', steps: [
           ['Ana', 'Is 2 PM free? Yes', 'info'],
-          ['Maria', 'Is 2 PM free? Yes', 'info'],
+          ['Mario', 'Is 2 PM free? Yes', 'info'],
           ['Ana', 'Saves 2 PM', 'ok'],
-          ['Database', 'Makes Maria’s save wait for Ana’s to finish', 'info'],
-          ['Database', 'Refuses Maria’s: it overlaps', 'bad'],
+          ['Database', 'Makes Mario’s save wait for Ana’s to finish', 'info'],
+          ['Database', 'Refuses Mario’s: it overlaps', 'bad'],
         ], good: true, result: 'One booking. The app turns the refusal into “That time was just booked. Please choose another.”' },
       ],
     },
@@ -415,26 +443,26 @@ WHERE (status = 'Booked');`,
       'The fix is a key: a random id the client makes for each attempt and sends every time it retries. If the server has seen the key before, it returns the first answer and does nothing new.',
     ],
     demo: {
-      title: 'Maria taps Book, then loses signal',
+      title: 'Mario taps Book, then loses signal',
       options: [
         { label: 'No key', steps: [
-          ['Maria', 'Sends the booking', 'info'],
+          ['Mario', 'Sends the booking', 'info'],
           ['Server', 'Saves it, but the reply never arrives', 'bad'],
-          ['Maria', 'Sends it again', 'info'],
+          ['Mario', 'Sends it again', 'info'],
           ['Database', 'Refuses: that time is taken', 'bad'],
-        ], good: false, result: 'She’s told her time is gone, and the person who took it is her.' },
+        ], good: false, result: 'Mario is told the time is gone, and the person who took it is Mario.' },
         { label: 'With a key', steps: [
-          ['Maria', 'Sends the booking with key 7f3a', 'info'],
+          ['Mario', 'Sends the booking with key 7f3a', 'info'],
           ['Server', 'Saves it, but the reply never arrives', 'bad'],
-          ['Maria', 'Sends it again with key 7f3a', 'info'],
+          ['Mario', 'Sends it again with key 7f3a', 'info'],
           ['Server', 'Has seen 7f3a: returns the first booking', 'ok'],
-        ], good: true, result: 'She sees her confirmation. There is one booking.' },
+        ], good: true, result: 'Mario sees the confirmation. There is one booking.' },
         { label: 'A payment, no key', steps: [
-          ['Maria', 'Sends a $50 payment', 'info'],
-          ['Server', 'Charges her, but the reply never arrives', 'bad'],
-          ['Maria', 'Sends it again', 'info'],
-          ['Server', 'Charges her again', 'bad'],
-        ], good: false, result: 'She pays $100. A time slot can only be taken once, but a card can be charged again and again.' },
+          ['Mario', 'Sends a $50 payment', 'info'],
+          ['Server', 'Charges the card, but the reply never arrives', 'bad'],
+          ['Mario', 'Sends it again', 'info'],
+          ['Server', 'Charges the card again', 'bad'],
+        ], good: false, result: 'Mario pays $100. A time slot can only be taken once, but a card can be charged again and again.' },
       ],
     },
     app: 'The booking page makes the key, the server looks it up first, and a UNIQUE rule catches two copies that arrive together.',
@@ -444,19 +472,19 @@ headers: { 'Idempotency-Key': key }
 // Server: seen it before? Return that booking
 var existing = await appointments.GetByKeyAsync(key);
 if (existing != null) return ToConfirmation(existing);`,
-    careful: 'If Maria picks a different time, that’s a new request and needs a new key. Reusing the old one would hand back her first booking.',
+    careful: 'If Mario picks a different time, that’s a new request and needs a new key. Reusing the old one would hand back the first booking.',
     questions: [
-      { q: 'Maria’s phone sends the same booking twice with the same key. What does the second one get?',
+      { q: 'Mario’s phone sends the same booking twice with the same key. What does the second one get?',
         a: ['The original booking', 'An error: time taken', 'A second booking', 'Nothing'],
-        why: 'Same key, same answer. From her side, it’s as if the first reply had arrived.' },
-      { q: 'Same retry, but with no key. The no-overlap rule is on. What does she get?',
+        why: 'Same key, same answer. To Mario, it’s as if the first reply had arrived.' },
+      { q: 'Same retry, but with no key. The no-overlap rule is on. What does Mario get?',
         a: ['An error: time taken', 'The original booking', 'A second booking', 'Two confirmations'],
         why: 'The rule protects the calendar, but it can’t tell that both requests came from the same tap.' },
       { q: 'Which HTTP method is not idempotent by definition?',
         a: ['POST', 'GET', 'PUT', 'DELETE'],
         why: 'Reading twice, setting the same value twice, or deleting twice all end in the same state. POST usually creates something new each time, which is why it needs a key.' },
-      { q: 'Her booking fails because the time was taken. She picks another time and taps Book. The key should be…',
-        a: ['New', 'The same', 'Empty', 'Her phone number'],
+      { q: 'Mario’s booking fails because the time was taken. Mario picks another time and taps Book. The key should be…',
+        a: ['New', 'The same', 'Empty', 'Mario’s phone number'],
         why: 'A different choice is a different request. Keys belong to an attempt, not to a person.' },
       { q: 'Two copies of a request arrive at the same instant. What reliably lets only one through?',
         a: ['A UNIQUE rule on the key in the database', 'Looking the key up carefully just before saving', 'A list of recent keys kept in the server’s memory', 'Turning off the button after a tap'],
@@ -531,6 +559,211 @@ if (existing != null) return ToConfirmation(existing);`,
   },
 ]
 
+// The main page: what each idea does, why it exists, and Mario's day without it and with it.
+// A step is [when, what happens]. A screen is [who is looking, how it went, title, detail].
+const STORIES = {
+  atomicity: {
+    what: 'One booking is really several changes. The app saves the visit, then the facial, then the price. Atomicity makes the database treat them as one. Each change is held as a draft, and only when the last one is written does the whole set become real, in a single moment called COMMIT. If anything stops it before then, the whole draft is thrown away.',
+    why: 'Servers restart, connections drop and code has bugs, and none of them wait for a good moment. Without atomicity, you’d have to write clean-up code for every point where a save could stop, and the clean-up could fail too. Databases took on that job, so “half done” is never a state your data can be left in.',
+    without: {
+      steps: [
+        ['10:00:00', 'Mario taps Book: a facial, Friday at 2 PM.'],
+        ['10:00:01', 'The app saves the visit.'],
+        ['10:00:02', 'The server restarts before it saves the facial.'],
+        ['10:01:00', 'Mario tries again. But 2 PM is taken now, by the half-saved visit.'],
+      ],
+      screens: [
+        ['Mario sees', 'bad', '2 PM is taken', 'Please choose another time.'],
+        ['The studio sees', 'bad', 'Fri 2 PM: Mario', 'Treatment: none'],
+      ],
+    },
+    with: {
+      steps: [
+        ['10:00:00', 'Mario taps Book: a facial, Friday at 2 PM.'],
+        ['10:00:01', 'The app writes the visit, as a draft.'],
+        ['10:00:02', 'The server restarts before it writes the facial.'],
+        ['10:00:05', 'The database starts up and throws the draft away.'],
+        ['10:01:00', 'Mario tries again, and 2 PM is still open.'],
+      ],
+      screens: [
+        ['Mario sees', 'good', 'You’re booked', 'Facial, Friday at 2 PM'],
+        ['The studio sees', 'good', 'Fri 2 PM: Mario', 'Treatment: facial'],
+      ],
+    },
+  },
+  consistency: {
+    what: 'You tell the database what must always be true: a visit ends after it starts, every treatment belongs to a real visit, the same client isn’t listed twice. From then on, it checks every change against those rules before saving, and refuses the ones that break them. Your data moves from one valid state to the next, and never lands in a wrong one.',
+    why: 'Data outlives the code that writes it. Over the years an app gets new pages, quick scripts and new developers, and sooner or later one of them forgets a rule. If the rule lives in the database, that’s caught, because every change has to go through the same door.',
+    without: {
+      steps: [
+        ['Mon 9:00', 'Mario moves the visit from 2 PM to 4 PM.'],
+        ['Mon 9:00', 'The new “move my visit” page has a bug: it changes the start, but not the end.'],
+        ['Mon 9:00', 'The database saves it: starts at 4 PM, ends at 3 PM.'],
+        ['Fri 4:00', 'Mario arrives. The calendar couldn’t draw a visit that ends before it starts, so nobody knew.'],
+      ],
+      screens: [
+        ['Mario sees', 'bad', 'Your visit', 'Friday, 4 PM to 3 PM'],
+        ['The studio sees', 'bad', 'Friday', 'Nothing for Mario'],
+      ],
+    },
+    with: {
+      steps: [
+        ['Mon 9:00', 'Mario moves the visit from 2 PM to 4 PM.'],
+        ['Mon 9:00', 'The new page has the same bug.'],
+        ['Mon 9:00', 'The database refuses: a visit must end after it starts.'],
+        ['Mon 9:01', 'The error is logged, so the bug is found and fixed that day.'],
+      ],
+      screens: [
+        ['Mario sees', 'warn', 'We couldn’t move your visit', 'It’s still Friday at 2 PM. Please call us.'],
+        ['The studio sees', 'good', 'Fri 2 PM: Mario', 'Treatment: facial'],
+      ],
+    },
+  },
+  isolation: {
+    what: 'Many people use the app at once, so the database is always in the middle of several jobs. Isolation keeps each job’s unfinished changes private. Until Ana’s booking is committed, nobody else can see it. Once it is, everybody can.',
+    why: 'Unfinished work can still fail. If other people could see it, they’d make decisions based on something that never happened. You can choose how strict isolation is, because the strictest settings make the database refuse some work and ask for a retry.',
+    without: {
+      steps: [
+        ['10:00:00', 'Ana starts booking Friday at 2 PM. It’s written, but not finished.'],
+        ['10:00:01', 'Mario opens the app and sees Ana’s unfinished booking.'],
+        ['10:00:02', 'Ana’s booking fails and is undone.'],
+        ['10:00:03', 'Mario has already given up and closed the app.'],
+      ],
+      screens: [
+        ['Mario sees', 'bad', 'Friday at 2 PM', 'Taken'],
+        ['The studio sees', 'bad', 'Fri 2 PM: empty', 'Two people wanted it, and nobody got it'],
+      ],
+    },
+    with: {
+      steps: [
+        ['10:00:00', 'Ana starts booking Friday at 2 PM. It’s written, but not finished.'],
+        ['10:00:01', 'Mario opens the app. Ana’s booking isn’t finished, so 2 PM still shows as open.'],
+        ['10:00:02', 'Ana’s booking fails and is undone.'],
+        ['10:00:10', 'Mario taps Book and gets it.'],
+      ],
+      screens: [
+        ['Mario sees', 'good', 'You’re booked', 'Facial, Friday at 2 PM'],
+        ['The studio sees', 'good', 'Fri 2 PM: Mario', 'Treatment: facial'],
+      ],
+    },
+    note: 'What if Ana’s booking had worked? Then two people want the same time, and hiding unfinished work isn’t enough. That’s concurrency control, below.',
+  },
+  durability: {
+    what: 'When the app says “You’re booked”, that has to survive whatever happens next. Durability means a committed change is already on disk, not only in memory, before anyone is told it worked. Postgres does this by writing every change to a log first. After a crash, it reads the log and puts everything back.',
+    why: 'Memory is fast, but it forgets everything when the power goes. Disks remember, but they’re slower, so it’s tempting to say “done” early and write it down later. Durability is the promise not to do that, which is what makes a confirmation worth trusting.',
+    without: {
+      steps: [
+        ['Mon 10:00', 'Mario taps Book.'],
+        ['Mon 10:00', 'The app keeps the booking in memory and confirms it.'],
+        ['Mon 10:01', 'The power goes out before it reaches the disk.'],
+        ['Fri 2:00', 'Mario arrives for the facial.'],
+      ],
+      screens: [
+        ['Mario saw on Monday', 'good', 'You’re booked', 'Facial, Friday at 2 PM'],
+        ['The studio sees on Friday', 'bad', 'Fri 2 PM: Ana', 'No record of Mario'],
+      ],
+    },
+    with: {
+      steps: [
+        ['Mon 10:00', 'Mario taps Book.'],
+        ['Mon 10:00', 'The database writes the booking to its log on disk. Only then does the app confirm it.'],
+        ['Mon 10:01', 'The power goes out.'],
+        ['Mon 10:05', 'The database restarts, reads its log, and the booking is there.'],
+      ],
+      screens: [
+        ['Mario saw on Monday', 'good', 'You’re booked', 'Facial, Friday at 2 PM'],
+        ['The studio sees on Friday', 'good', 'Fri 2 PM: Mario', 'Treatment: facial'],
+      ],
+    },
+  },
+  concurrency: {
+    what: 'Concurrency control decides what happens when two people reach for the same thing at the same moment. It lets one through, makes the other wait, and then gives the second person an honest answer. The tool can be a lock, a version number, or a rule in the database. Our app uses a rule: no two booked visits may overlap.',
+    why: 'Most apps check first and save second. Between the two there’s a tiny gap, where the thing you just checked can stop being true. With one user you’d never notice. With hundreds, someone falls into it. Isolation at its usual setting doesn’t close that gap, because each save looks fine on its own.',
+    without: {
+      steps: [
+        ['10:00:00', 'Mario and Ana both open Friday. Both see 2 PM open.'],
+        ['10:00:05', 'Both tap Book at the same moment.'],
+        ['10:00:05', 'The app checks for each of them: is 2 PM free? Yes, and yes.'],
+        ['10:00:05', 'It saves both.'],
+      ],
+      screens: [
+        ['Mario sees', 'good', 'You’re booked', 'Facial, Friday at 2 PM'],
+        ['Ana sees', 'good', 'You’re booked', 'Facial, Friday at 2 PM'],
+        ['The studio sees', 'bad', 'Fri 2 PM: Mario and Ana', 'One chair'],
+      ],
+    },
+    with: {
+      steps: [
+        ['10:00:00', 'Mario and Ana both open Friday. Both see 2 PM open.'],
+        ['10:00:05', 'Both tap Book at the same moment.'],
+        ['10:00:05', 'Ana’s save gets there first, so Mario’s has to wait for it.'],
+        ['10:00:05', 'Ana’s is in. The database refuses Mario’s, because it overlaps.'],
+      ],
+      screens: [
+        ['Mario sees', 'warn', '2 PM was just booked', 'Please choose another time.'],
+        ['Ana sees', 'good', 'You’re booked', 'Facial, Friday at 2 PM'],
+        ['The studio sees', 'good', 'Fri 2 PM: Ana', 'Treatment: facial'],
+      ],
+    },
+  },
+  idempotency: {
+    what: 'Idempotency means that sending the same request twice does the same as sending it once. The app gives each attempt its own random key, such as 7f3a. If the request has to be sent again, the key goes with it. The server remembers the keys it has handled, so for a repeat it sends back the first answer instead of doing the work again.',
+    why: 'Networks lose replies. When no answer comes back, a phone can’t tell “it failed” from “it worked, but you didn’t hear about it”. Trying again is the only sensible move, so trying again has to be safe. It matters most with money, because nothing else stops a card from being charged twice.',
+    without: {
+      steps: [
+        ['10:00:00', 'Mario taps “Pay $50 deposit”, then steps into an elevator.'],
+        ['10:00:01', 'The server charges $50, but its reply never arrives.'],
+        ['10:00:20', 'The phone heard nothing, so it sends the payment again.'],
+        ['10:00:21', 'To the server it looks like a new payment. It charges $50 again.'],
+      ],
+      screens: [
+        ['Mario sees', 'good', 'Deposit paid', '$50'],
+        ['Mario’s bank shows', 'bad', 'Two payments', '$50 and $50'],
+      ],
+    },
+    with: {
+      steps: [
+        ['10:00:00', 'Mario taps “Pay $50 deposit”. The app sends it with key 7f3a.'],
+        ['10:00:01', 'The server charges $50 and remembers 7f3a. Its reply never arrives.'],
+        ['10:00:20', 'The phone sends it again, still with key 7f3a.'],
+        ['10:00:21', 'The server knows 7f3a, so it sends back the first receipt.'],
+      ],
+      screens: [
+        ['Mario sees', 'good', 'Deposit paid', '$50'],
+        ['Mario’s bank shows', 'good', 'One payment', '$50'],
+      ],
+    },
+  },
+  design: {
+    what: 'An API is the counter between the app and the server. API design decides what the counter accepts, what it checks and what it answers. Database design decides how the facts are kept behind it. This is where every idea above comes together: what belongs in one transaction, which rules the database holds, and which requests need a key.',
+    why: 'Your own page isn’t the only thing that can talk to your API. An old browser tab, another program or a curious person can send it anything, so the server has to look up the facts for itself. The answer matters too: “Error” leaves people guessing, while “the price has changed” tells them what to do.',
+    without: {
+      steps: [
+        ['Mon 6 PM', 'Mario opens the booking page. A facial costs $85.'],
+        ['Tue 9 AM', 'The studio raises the price to $95.'],
+        ['Tue 10 AM', 'Mario goes back to that page and taps Book. It sends “facial, Friday at 2 PM, $85”.'],
+        ['Tue 10 AM', 'The server believes the page and saves $85. It would have believed $1 too.'],
+      ],
+      screens: [
+        ['Mario sees', 'good', 'You’re booked', 'Facial, $85'],
+        ['The studio sees', 'bad', 'Fri 2 PM: Mario', 'Charged $85 for a $95 facial'],
+      ],
+    },
+    with: {
+      steps: [
+        ['Mon 6 PM', 'Mario opens the booking page. A facial costs $85.'],
+        ['Tue 9 AM', 'The studio raises the price to $95.'],
+        ['Tue 10 AM', 'Mario goes back to that page and taps Book. It sends only the choice: “facial, Friday at 2 PM”.'],
+        ['Tue 10 AM', 'The server looks up the price itself, and asks before booking.'],
+      ],
+      screens: [
+        ['Mario sees', 'warn', 'The price is now $95', 'Book anyway?'],
+        ['The studio sees', 'good', 'Nothing saved yet', 'It waits for Mario’s answer'],
+      ],
+    },
+  },
+}
+
 const COMPARE = {
   head: ['Idea', 'The question it answers', 'Without it'],
   rows: [
@@ -546,7 +779,9 @@ const COMPARE = {
 
 <script>
 const $ = (sel) => document.querySelector(sel)
-const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+const esc = (s) => s
+  .replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+  .replace(/(\d) (AM|PM)/g, '$1&nbsp;$2') // never split “2 PM” across two lines
 const shuffle = (list) => {
   const out = [...list]
   for (let i = out.length - 1; i > 0; i--) {
@@ -590,12 +825,41 @@ const header = (t, mode) => `
   <div><h1 tabindex="-1">${t.name}</h1><p>${t.promise}</p></div></header>
   ${t === MIXED ? '' : `<div class="modes"><a href="#/${t.id}" ${mode === 'learn' ? 'aria-current="page"' : ''}>Learn</a><a href="#/${t.id}/test" ${mode === 'test' ? 'aria-current="page"' : ''}>Test</a></div>`}`
 
+const MOOD = { good: ['✓', 'Good'], bad: ['✗', 'Bad'], warn: ['!', 'Not what Mario hoped for, but clear'] }
+
+const side = (label, { steps, screens }) => `<div class="side">
+  <h4>${label}</h4>
+  <ol class="story">${steps.map(([when, what]) => `<li><span class="when">${when}</span><span>${esc(what)}</span></li>`).join('')}</ol>
+  <div class="screens">${screens.map(([who, mood, title, detail]) => `<figure><figcaption>${esc(who)}</figcaption>
+    <div class="screen ${mood}"><span class="mood" role="img" aria-label="${MOOD[mood][1]}">${MOOD[mood][0]}</span><div><strong>${esc(title)}</strong><br>${esc(detail)}</div></div></figure>`).join('')}</div>
+</div>`
+
+const chapter = (t) => {
+  const s = STORIES[t.id]
+  return `<section class="chapter" id="about-${t.id}" aria-labelledby="title-${t.id}">
+    <div class="head"><div class="tile ${/^[A-Z]$/.test(t.mark) ? '' : 'small'}" aria-hidden="true">${esc(t.mark)}</div>
+      <div><h2 id="title-${t.id}" tabindex="-1">${t.name}</h2><p>${t.promise}</p></div></div>
+    <h3>What it does</h3><p>${esc(s.what)}</p>
+    <h3>Why it exists</h3><p>${esc(s.why)}</p>
+    <div class="sides">${side(`Without ${t.id === 'design' ? 'good design' : t.name.toLowerCase()}`, s.without)}${side(`With ${t.id === 'design' ? 'good design' : t.name.toLowerCase()}`, s.with)}</div>
+    ${s.note ? `<p class="aside">${esc(s.note)}</p>` : ''}
+    <div class="row"><a class="go quiet" href="#/${t.id}">${t.id === 'design' ? 'See it step by step' : 'See it in code'}</a><a class="go quiet" href="#/${t.id}/test">Test yourself</a></div>
+  </section>`
+}
+
 function drawHome() {
   $('main').innerHTML = `<div class="intro"><h1 tabindex="-1">One small booking app, and everything that can go wrong with it</h1>
-    <p>Clients pick a treatment and a time, and tap Book. That one tap is enough to meet every idea here: the four promises a database makes (ACID), and three more you need around them.</p>
-    <p>Each topic has a short lesson with something to try, then a test.</p>
-    <section class="sheet"><h2>How they differ</h2>${table(COMPARE)}</section>
-    <div class="row" style="margin-top:1.5rem"><a class="go" href="#/${TOPICS[0].id}">Start with ${TOPICS[0].name}</a><a class="go quiet" href="#/mixed">Take the mixed test</a></div></div>`
+    <p>Meet Mario, who wants a facial on Friday at 2 PM. Mario opens the studio’s app and taps Book. It feels like one simple tap. Behind it, the server can restart, the signal can drop, and somebody else can want the same time.</p>
+    <p>Each idea on this page exists because of a problem like that. The first four are the promises a good database makes, known as ACID. The other three are what you need around them. For each one, you’ll see what happens to Mario without it, and with it.</p>
+    <div class="jump" role="group" aria-label="Jump to a topic">${TOPICS.map((t) => `<button type="button" data-jump="${t.id}">${t.name}</button>`).join('')}</div>
+    ${TOPICS.map(chapter).join('')}
+    <section class="chapter"><h2>All of them, side by side</h2>${table(COMPARE)}
+      <div class="row"><a class="go" href="#/mixed">Take the mixed test</a></div></section></div>`
+  document.querySelectorAll('[data-jump]').forEach((b) => b.addEventListener('click', () => {
+    const title = $(`#title-${b.dataset.jump}`)
+    $(`#about-${b.dataset.jump}`).scrollIntoView()
+    title.focus({ preventScroll: true })
+  }))
 }
 
 function drawLesson(t) {
@@ -634,15 +898,15 @@ function drawTest(t) {
     $('main').innerHTML = `<div>${header(t, 'test')}<section class="sheet">
       <p class="count">Question ${at + 1} of ${questions.length}</p>
       <h2 class="question" tabindex="-1">${esc(q)}</h2>
-      <div class="answers">${shuffle(a).map((x) => `<button type="button">${esc(x)}</button>`).join('')}</div>
+      <div class="answers">${shuffle(a.map((x, i) => [x, i])).map(([x, i]) => `<button type="button" data-i="${i}">${esc(x)}</button>`).join('')}</div>
       <div id="why" aria-live="polite"></div></section></div>`
     if (at > 0) $('.question').focus()
 
     const buttons = [...document.querySelectorAll('.answers button')]
     buttons.forEach((b) => b.addEventListener('click', () => {
-      const right = b.textContent === a[0]
+      const right = b.dataset.i === '0'
       if (!right) { b.classList.add('wrong'); missed.push(questions[at]) }
-      buttons.forEach((x) => { x.disabled = true; if (x.textContent === a[0]) x.classList.add('right') })
+      buttons.forEach((x) => { x.disabled = true; if (x.dataset.i === '0') x.classList.add('right') })
       const last = at === questions.length - 1
       $('#why').innerHTML = `<p class="result ${right ? 'good' : 'poor'}"><strong>${right ? 'Right.' : 'Not quite.'}</strong> ${esc(why)}</p>
         <button type="button" class="go" style="margin-top:.85rem">${last ? 'See your score' : 'Next question'}</button>`
@@ -668,15 +932,22 @@ function drawTest(t) {
   ask()
 }
 
+// Coming back to the main page returns you to where you left it. Its link in the menu starts at the top.
+history.scrollRestoration = 'manual'
+let onHome = false, homeSpot = 0
+document.addEventListener('click', (e) => { if (e.target.closest('nav .home')) { homeSpot = 0; if (onHome) scrollTo(0, 0) } })
+
 function route(event) {
   const [, id, mode] = location.hash.split('/')
   const topic = TOPICS.find((t) => t.id === id)
+  if (onHome) homeSpot = scrollY
+  onHome = !topic && id !== 'mixed'
   drawNav(id)
   if (id === 'mixed') drawTest(MIXED)
   else if (topic) mode === 'test' ? drawTest(topic) : drawLesson(topic)
   else drawHome()
   document.title = `${id === 'mixed' ? 'Mixed test · ' : topic ? `${topic.name} · ` : ''}ACID, explained with a booking app`
-  if (event) { scrollTo(0, 0); $('h1').focus({ preventScroll: true }) }
+  if (event) { scrollTo(0, onHome ? homeSpot : 0); $('h1').focus({ preventScroll: true }) }
 }
 addEventListener('hashchange', route)
 route()
